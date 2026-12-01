@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "drowsiness-detection-system"
+version = "0.2.0"
+description = "Hybrid real-time driver drowsiness detection using facial landmarks, GRU sequence modeling, physiological rules, and optional LLM explanations."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]

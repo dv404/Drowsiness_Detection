@@ -1,0 +1,50 @@
+# macOS / OS metadata
+.DS_Store
+._*
+Thumbs.db
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Packaging / build artifacts
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+drowsy_env/
+.venv/
+venv/
+env/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Datasets & cached extracted features
+data/
+
+# Large model weights & trained artifacts (keep haarcascade_frontalface_default.xml)
+models/*.dat
+models/*.keras
+models/*.h5
+models/*.npz
+
+# Optional: uncomment below if you do not want to push personal/academic reports
+# docs/
+
+# Editor files
+.vscode/
+.idea/
