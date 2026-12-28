@@ -24,7 +24,7 @@ class AlarmController:
         self.cooldown_seconds = cooldown_seconds
         self.enabled = enabled
         self._lock = threading.Lock()
-        self._last_triggered = 0.0
+        self._last_triggered: Optional[float] = None
         self._is_playing = False
 
     def trigger(self, message: str = "Drowsiness alert") -> bool:
@@ -34,7 +34,10 @@ class AlarmController:
 
         now = time.monotonic()
         with self._lock:
-            if self._is_playing or (now - self._last_triggered) < self.cooldown_seconds:
+            if self._is_playing or (
+                self._last_triggered is not None
+                and (now - self._last_triggered) < self.cooldown_seconds
+            ):
                 return False
             self._is_playing = True
             self._last_triggered = now

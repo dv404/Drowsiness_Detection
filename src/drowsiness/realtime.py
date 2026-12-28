@@ -9,6 +9,7 @@ from typing import Optional
 
 import cv2
 import imutils
+from scipy.spatial import distance as dist
 
 from .alarm import AlarmController
 from .config import (
@@ -28,6 +29,15 @@ from .config import (
 )
 from .features import LandmarkFeatureExtractor
 from .model import LEVEL_LABELS, hybrid_predict_3level, load_artifacts
+
+
+def _has_valid_eye_geometry(left_eye, right_eye) -> bool:
+    """Return True if both eyes have non-degenerate horizontal corner spans."""
+    if len(left_eye) < 6 or len(right_eye) < 6:
+        return False
+    left_span = dist.euclidean(left_eye[0], left_eye[3])
+    right_span = dist.euclidean(right_eye[0], right_eye[3])
+    return left_span > 1e-6 and right_span > 1e-6
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -156,16 +166,27 @@ def run_realtime(args: argparse.Namespace) -> int:
                 cv2.drawContours(frame, [right_hull], -1, (0, 255, 0), 1)
                 cv2.drawContours(frame, [primary["mouth"][:12]], -1, (0, 255, 0), 1)
 
-                if 0.0 < ear < 1.0:
-                    sequence.append([ear, mar])
-
+                valid_geometry = _has_valid_eye_geometry(
+                    primary["left_eye"], primary["right_eye"]
+                )
                 drowsy_rule = False
-                if ear < args.ear_thresh:
-                    eye_closed_counter += 1
-                    if eye_closed_counter >= args.ear_frames:
-                        drowsy_rule = True
+                if valid_geometry and 0.0 <= ear < 1.0:
+                    if ear > 0.0:
+                        sequence.append([ear, mar])
+                    else:
+                        # Valid zero EAR (closed eye with pixel-quantized vertical span):
+                        # model excludes 0.0, so clear its sequence and use fallback rules.
+                        sequence.clear()
+
+                    if ear < args.ear_thresh:
+                        eye_closed_counter += 1
+                        if eye_closed_counter >= args.ear_frames:
+                            drowsy_rule = True
+                    else:
+                        eye_closed_counter = 0
                 else:
                     eye_closed_counter = 0
+                    sequence.clear()
 
                 yawn_rule = mar > args.mar_thresh
                 nod_rule = abs(pitch) > args.pitch_thresh
@@ -234,6 +255,9 @@ def run_realtime(args: argparse.Namespace) -> int:
                     (255, 255, 255),
                     2,
                 )
+            else:
+                eye_closed_counter = 0
+                sequence.clear()
 
             cv2.imshow("Drowsiness Detection System", frame)
             if (cv2.waitKey(1) & 0xFF) == ord("q"):

@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -41,6 +42,31 @@ class TestExplainerAndAlarm(unittest.TestCase):
         second = enabled.trigger("test")
         self.assertTrue(first)
         self.assertFalse(second)
+
+    def test_alarm_controller_first_trigger_with_large_cooldown(self):
+        class SyncThread:
+            def __init__(self, target, args=(), daemon=True):
+                self._target = target
+                self._args = args
+
+            def start(self):
+                self._target(*self._args)
+
+        controller = AlarmController(
+            alarm_path="nonexistent.wav", cooldown_seconds=100.0, enabled=True
+        )
+        # Simulate low monotonic uptime (< cooldown) and synchronous playback completion
+        with patch("drowsiness.alarm.time.monotonic", side_effect=[1.0, 50.0, 102.0]), \
+            patch("drowsiness.alarm.threading.Thread", SyncThread), \
+            patch.object(controller, "_play_platform_sound") as mock_play:
+            # First trigger fires even when monotonic uptime (1.0) < cooldown (100.0)
+            self.assertTrue(controller.trigger("first alert"))
+            self.assertFalse(controller._is_playing)
+            # Second trigger at t=50.0 is suppressed purely by cooldown (elapsed 49.0 < 100.0)
+            self.assertFalse(controller.trigger("suppressed by cooldown"))
+            # Third trigger at t=102.0 fires once cooldown expires (elapsed 101.0 >= 100.0)
+            self.assertTrue(controller.trigger("after cooldown"))
+            self.assertEqual(mock_play.call_count, 2)
 
     def test_cli_help_and_invalid_webcam_graceful_exit(self):
         help_res = subprocess.run(
