@@ -48,3 +48,7 @@ models/*.npz
 # Editor files
 .vscode/
 .idea/
+
+# DDS browser runtime and local assets
+node_modules/
+web/vendor/

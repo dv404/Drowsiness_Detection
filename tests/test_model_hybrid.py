@@ -41,6 +41,14 @@ class TestModelHybrid(unittest.TestCase):
         yawn_seq[5:14, 1] = 0.80
         self.assertEqual(rule_check_sequence(yawn_seq), 1)
 
+    def test_separate_blinks_and_mouth_movements_do_not_accumulate(self):
+        seq = np.tile([0.32, 0.25], (30, 1))
+        seq[::2] = [0.16, 0.85]
+        self.assertEqual(rule_check_sequence(seq), 0)
+        seq[:12, 0] = 0.15
+        seq[6, 0] = np.nan
+        self.assertEqual(rule_check_sequence(seq), 0)
+
     def test_hybrid_predict_with_2d_raw_sequence_and_roundtrip(self):
         model = build_gru_model(seq_length=30, num_features=4)
         self.assertEqual(model.input_shape, (None, 30, 4))

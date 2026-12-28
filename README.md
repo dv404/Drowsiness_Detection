@@ -1,4 +1,41 @@
-# Drowsiness Detection System
+# Drowsiness Detection System (DDS)
+
+DDS is a stationary research prototype. The browser app measures eyelid and mouth movement locally and sounds a warning for prolonged eye closure. The original Python model remains available for research. Neither system can determine whether it is safe to drive.
+
+## Start DDS
+
+From the repository root with Node.js 20 or newer, run
+
+```sh
+npm ci --ignore-scripts
+npm run setup
+npm start
+```
+
+Open [DDS](http://127.0.0.1:4173). Choose **Try demo** for 20 seconds of simulated readings, including a long closure, mouth opening and tracking gap. No camera or API key is needed for the demo. On subsequent runs, use `npm start`.
+
+Setup copies the pinned MediaPipe runtime and verifies the downloaded 3.6 MiB model against its SHA-256 digest. Generated files stay out of Git. Monitoring works offline after setup. The local server binds to loopback. To host the camera app separately, serve the prepared `web/` directory over HTTPS. Static hosting omits the optional summary API.
+
+### Camera and measurements
+
+1. In a recent Chrome browser, choose **Start camera**. Center one face and look ahead with eyes open naturally for three seconds. Each eye gets a reference from the 75th percentile of calibration samples. Recalibrate if the person, camera or glasses change.
+2. Both eyes below 48% of their reference for 1.2 continuous seconds trigger one warning per closure. Invalid measurements or gaps longer than 400 ms interrupt the timer. A mouth opening ratio above 0.52 for 1.8 seconds is logged separately. Talking can trigger it.
+3. **Eyes closed** shows the share of tracked time below the threshold over the past minute, requiring three seconds of data and 80% coverage. This is an experimental proxy. It has no established clinical PERCLOS equivalence.
+4. **End session** stops capture and opens a report. Hiding the tab also stops capture. **Sessions** keeps up to 20 reports in browser storage, each with the last 200 events. Export JSON or clear history from there.
+
+The browser uses [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) in a worker with one frame in flight. No images or audio are recorded or uploaded. Poor lighting, occlusion and low frame rates can prevent detection. The thresholds are experimental. The Python GRU expects different landmarks and is kept separate from the browser model.
+
+### Optional AI summary
+
+Start the local server with `GROQ_API_KEY` in its environment to enable **AI summary** for calibrated sessions. You can override the default `llama-3.1-8b-instant` via `GROQ_MODEL`. With confirmation, the server sends only duration, coverage, two event counts and the demo flag to Groq. Check generated text against recorded counts. Local reports and warnings work independently of the API. Keep credentials out of Git and client code.
+
+### Checks
+
+- `npm test` runs camera-free timing and signal tests. GitHub Actions checks setup and server startup.
+- `python scripts/calibration_check.py` compares generic and personalized Extra Trees models with held-out people on the private `data/processed/nthuddd_features.npz` cache. It assumes a reference recording per person and eyewear condition. A second evaluation excludes entire reference sessions. It prints JSON without saving a model. Results from this experiment do not describe the browser app.
+- The demo mesh uses rounded coordinates and indexed triangles from the [MediaPipe canonical face model](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj). See the [Apache 2.0 license](web/LICENSE.mediapipe).
+
+## Python research pipeline
 
 A real-time, hybrid driver fatigue and drowsiness detection system combining **68-point facial landmark geometry** (Eye Aspect Ratio, Mouth Aspect Ratio, and 3D head pitch), **temporal sequence modeling (stacked GRU)**, **physiological rule validation**, **3-level risk classification** (`ALERT`, `WARNING`, `DROWSY`), and an optional standalone **LLM explanation helper** via Groq. The webcam CLI does not currently invoke that helper.
 
@@ -83,12 +120,14 @@ Drowsiness_Detection/
 │   └── haarcascade_frontalface_default.xml  # (Place .dat / trained .keras files here; ignored by git)
 ├── assets/
 │   └── figures/                        # Saved evaluation charts
-└── tests/                              # Unit & integration tests (14 tests)
+└── tests/                              # Unit and integration tests
 ```
 
 ---
 
-## Model Performance & Verified Metrics
+## Historical Python experiment results
+
+These figures predate the consecutive-frame rule fix and separate early-stopping partition. In the historical session split, the same people appeared on both sides and early stopping used the evaluation partition. The original comparison below is included for context. The current CLI defaults to subject grouping with separate train, validation and test groups. The four-person cache is too small for deployment claims.
 
 All metrics below were measured on the **NTHU-DDD** dataset (`data/Multi class/train/`) after fixing temporal frame sorting (numerical order instead of lexicographical), removing frame-gap jumps (`max_gap=1`), eliminating train/test session leakage (`GroupShuffleSplit` / `StratifiedGroupKFold`), and fitting standardization strictly on training splits.
 
@@ -123,9 +162,9 @@ Out of **2,176** contiguous 30-frame sequences, **1,960** valid sequences were e
 | --- | --- | --- | --- |
 | **4-Fold Session-Grouped CV (GRU)** | `68.10%` (±7.16%) | `0.7317` | Zero session overlap between train and test |
 | **4-Fold Leave-One-Subject-Out CV (GRU)** | `71.59%` (±6.62%) | `0.7715` | Evaluates generalization to completely unseen drivers |
-| **4-Fold LOSO Baseline (GBDT on 19 EAR/MAR stats)** | `63.63%` (±7.56%) | `0.6944` | Shows temporal GRU learning adds +7.96 pp accuracy |
+| **4-Fold LOSO Baseline (GBDT on 19 EAR/MAR stats)** | `63.63%` (±7.56%) | `0.6944` | Historical baseline on four subjects |
 
-> **Why earlier notebook experiments showed ~78%:** Prior to cleanup, `mark_x.ipynb` split overlapping/adjacent windows randomly across `train` and `test`, sorted frames alphabetically (`0, 1, 10, 1000...`), and normalized across the full dataset before splitting. With leak-free grouping, **~71% accuracy / 0.80 ROC-AUC** reflects honest generalization from 1-second EAR+MAR landmark windows alone across subjects with differing natural eye openings.
+> **Why earlier notebook experiments showed ~78%:** Prior to cleanup, `mark_x.ipynb` split overlapping/adjacent windows randomly across `train` and `test`, sorted frames alphabetically (`0, 1, 10, 1000...`), and normalized across the full dataset before splitting. The session-grouped score only estimates performance on other recordings from familiar subjects.
 
 ---
 
@@ -187,10 +226,10 @@ Explicit `--mode hybrid` requires both saved artifacts and will report an error 
 ### Train & Evaluate the GRU Model
 
 ```bash
-python scripts/train_gru.py --split-by session --epochs 30
+python scripts/train_gru.py --split-by subject --epochs 30
 ```
 
-This caches extracted landmark features to `data/processed/nthuddd_features.npz` and saves `models/drowsiness_gru_model.keras` and `models/gru_scaler_stats.npz`.
+Use a fresh --cache path after changing the source data, detector or window settings. Training overwrites the model and scaler. This command caches extracted landmark features to `data/processed/nthuddd_features.npz` and saves `models/drowsiness_gru_model.keras` and `models/gru_scaler_stats.npz`.
 
 ### Run Automated Tests
 

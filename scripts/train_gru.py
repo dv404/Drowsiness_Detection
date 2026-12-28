@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, roc_auc_score
-from sklearn.model_selection import GroupShuffleSplit
+from tensorflow.keras.utils import set_random_seed
 from tensorflow.keras.callbacks import EarlyStopping
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +29,7 @@ from drowsiness.config import (  # noqa: E402
 from drowsiness.dataset import (  # noqa: E402
     apply_standard_scaler,
     fit_standard_scaler,
+    grouped_partitions,
     load_nthuddd_sequences,
     subject_ids_from_sessions,
 )
@@ -147,7 +148,7 @@ def main() -> int:
     parser.add_argument(
         "--split-by",
         choices=["session", "subject"],
-        default="session",
+        default="subject",
         help="Group split granularity to prevent temporal leakage",
     )
     parser.add_argument("--epochs", type=int, default=30)
@@ -173,8 +174,11 @@ def main() -> int:
         else session_groups
     )
 
-    splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
-    train_idx, test_idx = next(splitter.split(X_raw, y, groups=split_groups))
+    set_random_seed(42)
+    train_idx, val_idx, test_idx = grouped_partitions(split_groups)
+    print(f"Train={len(train_idx)}, validation={len(val_idx)}, test={len(test_idx)}")
+    if len(np.unique(y[train_idx])) < 2:
+        raise ValueError("Training split contains only one class. Add more groups.")
 
     X_train_raw, X_test_raw = X_raw[train_idx], X_raw[test_idx]
     y_train, y_test = y[train_idx], y[test_idx]
@@ -185,6 +189,7 @@ def main() -> int:
     # Fit normalization strictly on training data to avoid data leakage
     mean, std = fit_standard_scaler(X_train_4f)
     X_train_norm = apply_standard_scaler(X_train_4f, mean, std)
+    X_val_norm = apply_standard_scaler(add_temporal_deltas(X_raw[val_idx]), mean, std)
     X_test_norm = apply_standard_scaler(X_test_4f, mean, std)
 
     model = build_gru_model(seq_length=args.seq_length, num_features=4)
@@ -196,7 +201,7 @@ def main() -> int:
         y_train,
         epochs=args.epochs,
         batch_size=args.batch_size,
-        validation_data=(X_test_norm, y_test),
+        validation_data=(X_val_norm, y[val_idx]),
         callbacks=[early_stop],
         verbose=1,
     )
@@ -207,7 +212,7 @@ def main() -> int:
     print(f"Accuracy: {accuracy_score(y_test, preds):.4f}")
     if len(np.unique(y_test)) == 2:
         print(f"ROC-AUC:  {roc_auc_score(y_test, probs):.4f}")
-    print(classification_report(y_test, preds, target_names=["Alert (0)", "Drowsy (1)"]))
+    print(classification_report(y_test, preds, labels=[0, 1], zero_division=0, target_names=["Alert (0)", "Drowsy (1)"]))
     print("Confusion Matrix:\n", confusion_matrix(y_test, preds))
 
     # Evaluate hybrid 3-level predictions on raw test sequences
@@ -220,7 +225,7 @@ def main() -> int:
 
     hybrid_warn_or_drowsy = (hybrid_levels >= 1).astype(int)
     print(f"Hybrid (Warning+Drowsy vs Alert) Accuracy: {accuracy_score(y_test, hybrid_warn_or_drowsy):.4f}")
-    print(classification_report(y_test, hybrid_warn_or_drowsy, target_names=["Alert (0)", "Warning/Drowsy (>=1)"]))
+    print(classification_report(y_test, hybrid_warn_or_drowsy, labels=[0, 1], zero_division=0, target_names=["Alert (0)", "Warning/Drowsy (>=1)"]))
 
     save_artifacts(model, mean, std, GRU_MODEL_PATH, SCALER_STATS_PATH)
     print(f"-> Saved model to {GRU_MODEL_PATH} and scaler to {SCALER_STATS_PATH}")

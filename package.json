@@ -1,0 +1,12 @@
+{
+  "name": "dds",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "node scripts/prepare-web.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": { "@mediapipe/tasks-vision": "0.10.32" }
+}

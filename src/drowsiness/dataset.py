@@ -150,3 +150,17 @@ def apply_standard_scaler(
     """Standardize `(N, T, F)` or `(T, F)` sequences using fitted mean and std."""
     safe_std = np.where(std < 1e-6, 1.0, std)
     return ((X - mean) / safe_std).astype(np.float32)
+
+
+def grouped_partitions(groups: Sequence[str], seed: int = 42):
+    """Reserve independent groups for early stopping and final scoring."""
+    from sklearn.model_selection import GroupShuffleSplit
+
+    keys = np.asarray(groups)
+    if len(np.unique(keys)) < 3:
+        raise ValueError("Need at least three distinct groups for train, validation and test")
+    outer = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed)
+    dev, test = next(outer.split(keys, groups=keys))
+    inner = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed + 1)
+    train, val = next(inner.split(keys[dev], groups=keys[dev]))
+    return dev[train], dev[val], test

@@ -15,6 +15,7 @@ from drowsiness.dataset import (
     create_contiguous_sequences,
     fit_standard_scaler,
     group_images,
+    grouped_partitions,
     parse_frame_filename,
 )
 
@@ -58,6 +59,14 @@ class TestDataset(unittest.TestCase):
                 [parse_frame_filename(p.name)[1] for p in seqs[1]],
                 list(range(100, 130)),
             )
+
+    def test_disjoint_training_validation_and_test_people(self):
+        people = np.repeat(["a", "b", "c", "d"], [3, 5, 6, 2])
+        splits = grouped_partitions(people)
+        self.assertEqual(sorted(np.concatenate(splits)), list(range(len(people))))
+        self.assertEqual(sum(len(set(people[i])) for i in splits), 4)
+        with self.assertRaises(ValueError):
+            grouped_partitions(["a", "b"])
 
     def test_standard_scaler_zero_variance_guard(self):
         X = np.ones((5, 10, 4), dtype=np.float32)

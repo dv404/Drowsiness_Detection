@@ -60,21 +60,20 @@ def rule_check_sequence(
     """Validate physiological drowsiness indicators on **raw** (unnormalized) features.
 
     Returns 1 if either prolonged low EAR (eye closure) or sustained high MAR
-    (yawning) is observed across at least `min_frames`/`min_yawn_frames` frames.
+    (yawning) is observed consecutively for at least `min_frames`/`min_yawn_frames` frames.
     """
     seq = np.asarray(raw_sequence, dtype=np.float32)
     if seq.ndim != 2 or seq.shape[1] < 2:
         raise ValueError(f"Expected 2D sequence with >=2 features, got {seq.shape}")
 
-    ears = seq[:, 0]
-    valid_ears = ears[(ears > 0.0) & (ears < 1.0)]
-    low_ear_count = int(np.sum(valid_ears < ear_thresh))
-
-    mars = seq[:, 1]
-    high_mar_count = int(np.sum(mars > mar_thresh))
-
-    if low_ear_count >= min_frames or high_mar_count >= min_yawn_frames:
-        return 1
+    if min_frames < 1 or min_yawn_frames < 1:
+        raise ValueError("Minimum run lengths must be positive")
+    eye_run = mouth_run = 0
+    for ear, mar in seq[:, :2]:
+        eye_run = eye_run + 1 if 0 < ear < ear_thresh else 0
+        mouth_run = mouth_run + 1 if np.isfinite(mar) and mar > mar_thresh else 0
+        if eye_run >= min_frames or mouth_run >= min_yawn_frames:
+            return 1
     return 0
 
 
