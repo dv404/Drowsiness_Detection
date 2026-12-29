@@ -7,7 +7,8 @@
 **Webcam drowsiness detection with two lightweight classifiers running in your browser.**
 
 [![DDS browser checks](https://github.com/dv404/Drowsiness_Detection/actions/workflows/dds.yml/badge.svg?branch=main)](https://github.com/dv404/Drowsiness_Detection/actions/workflows/dds.yml)
-[![Node.js 20.12+](https://img.shields.io/badge/Node.js-20.12%2B-317447)](package.json)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-317447)](backend/requirements.txt)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)](backend/server.py)
 [![MediaPipe Face Landmarker](https://img.shields.io/badge/MediaPipe-Face%20Landmarker-2455df)](frontend/worker.js)
 
 [Quick start](#quick-start) · [Model results](#model-results) · [Architecture](#architecture) · [Privacy](#privacy) · [Training](backend/ml/README.md)
@@ -22,17 +23,19 @@ DDS learns your open-eye baseline and uses **Extra Trees** to track up to 36 sec
 
 ## Quick start
 
-Install Node.js 20.12 or newer. Run these commands in a terminal.
+Use Python 3.12 and a recent browser. Run these commands in a terminal on macOS or Linux.
 
 ```sh
 git clone https://github.com/dv404/Drowsiness_Detection.git
 cd Drowsiness_Detection
-npm ci --ignore-scripts
-npm run setup
-npm start
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m backend.prepare
+python -m backend.server
 ```
 
-Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** in Chrome. The first setup downloads the face model and verifies its SHA-256 checksum. On subsequent runs, just use `npm start`.
+Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** in Chrome. The first setup downloads the face model and browser runtime and verifies all six SHA-256 checksums. On subsequent runs, activate the environment and use `python -m backend.server`.
 
 ### Try the 20-second demo
 
@@ -52,7 +55,7 @@ The final report shows **one model warning, one long closure, one mouth event an
 
 ## Architecture
 
-The [frontend](frontend/) runs MediaPipe for landmarks and the GRU and Extra Trees models for motion. The [backend](backend/) serves the app, handles optional summaries and contains the offline training pipeline. You only need Node.js to run the app.
+The [frontend](frontend/) runs MediaPipe for landmarks and the GRU and Extra Trees models for motion. The [backend](backend/) serves the app, handles optional summaries and contains the offline training pipeline. Python handles asset setup, FastAPI, Groq requests, training, evaluation and model export. JavaScript runs camera capture, inference, rendering and local storage inside the browser. DDS runs without npm or a Node.js server.
 
 ```mermaid
 flowchart TD
@@ -75,14 +78,14 @@ flowchart TD
         E --> I
         I --> J[Local history and JSON export]
     end
-    I -.->|User confirms| K["Local Node.js server"]
+    I -.->|User confirms| K["Python · FastAPI"]
     K -.->|Seven summary fields| L[Groq]
     L -.->|Optional text summary| K
 ```
 
 - **One frame at a time.** The [browser app](frontend/app.mjs) waits for the [worker](frontend/worker.js) to return landmarks before sending another frame. Slow inference cannot build a queue of stale frames.
 - **A reference for each eye.** The [monitor](frontend/monitor.mjs) collects at least 12 valid samples over three seconds or more. It uses the 75th percentile for each eye as its open-eye reference.
-- **Both classifiers run every 200 ms.** The [shared feature code](frontend/features.mjs) resamples observations. The [tree classifier](frontend/context.mjs) scores 23 motion statistics. A strong [GRU response](frontend/gru.mjs) can raise the score during rapid bilateral eye narrowing. The two sets of weights total about 164 KiB.
+- **Both classifiers run every 200 ms.** The [browser feature code](frontend/features.mjs) resamples observations. The [tree classifier](frontend/context.mjs) scores 23 motion statistics. A strong [GRU response](frontend/gru.mjs) can raise the score during rapid bilateral eye narrowing. The two sets of weights total about 164 KiB.
 - **No extra warmup.** Both models start with 16 samples covering three seconds. The longer history grows as measurements arrive. Losing the face or recalibrating clears both windows.
 - **Elapsed time drives the closure alarm.** Reopening either eye to its threshold breaks the closure. Invalid measurements and gaps longer than 400 ms reset both timers, so separate blinks cannot accumulate into a warning.
 
@@ -126,9 +129,9 @@ A session report can include a short explanation of visible events and a separat
 1. Create a [Groq API key](https://console.groq.com/keys).
 2. From the project root, run `cp -n backend/.env.example backend/.env` if you do not already have a local file.
 3. Open `backend/.env`, paste your key after `GROQ_API_KEY=` and save. Git ignores this file. Never put the key in the frontend or in the example file.
-4. Run `npm start` if DDS is stopped. Open a calibrated report, select **AI summary**, and confirm the request. Try the [silent demo](http://127.0.0.1:4173/#demo) for a simulated session.
+4. Run `python -m backend.server` if DDS is stopped. Open a calibrated report, select **AI summary**, and confirm the request. Try the [silent demo](http://127.0.0.1:4173/#demo) for a simulated session.
 
-The [server](backend/server.mjs) reads the file on each request. Environment variables take precedence. The [Groq client](backend/summary.mjs) uses [GPT-OSS 20B](https://console.groq.com/docs/models) with [strict structured output](https://console.groq.com/docs/structured-outputs) by default. Set `GROQ_MODEL` to override the model. GPT-OSS 20B and 120B use the strict schema. Other models need JSON object support.
+The [server](backend/server.py) reads the file on each request. Environment variables take precedence. The [Groq client](backend/summary.py) uses [GPT-OSS 20B](https://console.groq.com/docs/models) with [strict structured output](https://console.groq.com/docs/structured-outputs) by default. Set `GROQ_MODEL` to override the model. GPT-OSS 20B and 120B use the strict schema. Other models need JSON object support.
 
 Only these seven fields are sent after confirmation. Here is an example from the demo.
 
@@ -148,13 +151,13 @@ Video, landmarks, exact timestamps, event logs and session history stay on the d
 
 ## Testing
 
-Run `npm test` for camera-free checks covering GRU parity, tree inference, movement history, short blinks, winks, prolonged closures, tracking gaps time-weighted reporting, payload validation and mocked Groq responses. [GitHub Actions](.github/workflows/dds.yml) also verifies model setup, JavaScript syntax, and server startup.
+Run `python -m unittest discover -s tests` to check FastAPI, mocked Groq responses, input validation, calibration and replay. Run `node --test tests/*.test.mjs` with Node.js 22 for the browser modules. These tests cover Keras parity, tree inference, motion history, blinks, prolonged closures and tracking gaps. [GitHub Actions](.github/workflows/dds.yml) runs both suites and checks asset setup and server startup.
 
 | Want to change… | Start here |
 | --- | --- |
 | Dashboard and session history | [Layout](frontend/index.html) · [Styles](frontend/style.css) · [App](frontend/app.mjs) |
 | Face tracking and event thresholds | [Worker](frontend/worker.js) · [Monitor](frontend/monitor.mjs) · [Tests](tests/monitor.test.mjs) |
-| Local model setup and API | [Asset preparation](backend/prepare-web.mjs) · [Server](backend/server.mjs) |
+| Local model setup and API | [Asset preparation](backend/prepare.py) · [Server](backend/server.py) |
 | Browser model training | [Pipeline](backend/ml/README.md) · [Fit and export](backend/ml/train.py) · [Keras parity tests](tests/gru.test.mjs) |
 
 ## Credits

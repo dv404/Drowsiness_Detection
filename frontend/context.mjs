@@ -15,7 +15,7 @@ export class MotionHistory {
   }
 }
 
-// Shared feature order for scikit-learn training and live inference.
+// Feature order matches describe() in backend/ml/windows.py.
 function describe(rows) {
   const n = rows.length;
   const columns = [0, 1, 2].map(i => rows.map(row => row[i]));

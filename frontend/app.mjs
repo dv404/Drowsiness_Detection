@@ -398,7 +398,7 @@ function start(demo) {
   run.worker.onerror = () => fail("Face tracking failed. Reload or try the demo.");
   run.worker.onmessage = async ({ data }) => {
     if (current !== run) return;
-    if (data.error) return fail("Face model unavailable. Run npm run setup or try the demo.");
+    if (data.error) return fail("Face model unavailable. Run python -m backend.prepare or try the demo.");
     if (data.ready) {
       clearTimeout(run.timeout);
       $("#tip").textContent = "Allow camera access to start";

@@ -5,7 +5,6 @@ for key in ("TF_NUM_INTRAOP_THREADS", "TF_NUM_INTEROP_THREADS", "OMP_NUM_THREADS
     os.environ[key] = "1"
 
 import json
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +12,8 @@ import tensorflow as tf
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import confusion_matrix
+
+from .replay import replay
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 42
@@ -107,17 +108,14 @@ def main():
         base = linear.predict_proba(stats[test])[:, 1]
         model = train(x[fit], y[fit])
         scores = model(x[test], training=False).numpy().ravel()
-        replay = [{**rows[i], "score": float(s)} for i, s in zip(np.flatnonzero(test), scores)]
         forest = fit_forest(motion[fit], y[fit])
-        payload = dict(trees=pack(forest), rows=replay)
-        predictions = json.loads(subprocess.check_output(
-            ["node", str(ROOT / "backend/ml/replay.mjs")], input=json.dumps(payload), text=True))
-        context, combined, decisions = np.array(predictions).T
-        np.testing.assert_allclose(context, forest.predict_proba(motion[test])[:, 1], atol=1e-7)
+        context = forest.predict_proba(motion[test])[:, 1]
+        held_out = [rows[i] for i in np.flatnonzero(test)]
+        combined, decisions = replay(held_out, scores, context)
         folds[str(person)] = dict(windows=int(test.sum()), drowsy=int(y[test].sum()),
                                   logistic=metrics(y[test], base, .5), gru=metrics(y[test], scores, .5),
                                   context=metrics(y[test], context, .5),
-                                  combined=metrics(y[test], combined, .5),
+                                  combined=metrics(y[test], np.array(combined), .5),
                                   ml_warning=metrics(y[test], np.array(decisions), .5))
         print("Held out", person, folds[str(person)], flush=True)
     averages = {name: {k: round(float(np.mean([f[name][k] for f in folds.values()])), 5)

@@ -1,4 +1,4 @@
-// Both the camera and offline dataset builder use this exact pipeline.
+// Browser feature definitions. Keep backend/ml/windows.py in sync.
 export const CALIBRATION = 3000, GAP = 400, STEP = 200, LENGTH = 16;
 const clamp = (x) => Math.min(1, Math.max(0, x));
 

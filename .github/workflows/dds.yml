@@ -3,22 +3,28 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  browser:
+  dds:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 22
-      - run: npm ci --ignore-scripts
-      - run: npm test
-      - run: npm run setup
-      - run: |
-          node --check frontend/app.mjs
-          node --check frontend/worker.js
-          node --check backend/server.mjs
-          node backend/server.mjs &
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m unittest discover -s tests
+      - run: python -m backend.prepare
+      - name: Check FastAPI startup
+        run: |
+          python -m backend.server &
           pid=$!
           trap 'kill "$pid"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/ | grep 'Drowsiness Detection System'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser modules
+        run: |
+          node --check frontend/app.mjs
+          node --check frontend/worker.js
+          node --test tests/*.test.mjs
