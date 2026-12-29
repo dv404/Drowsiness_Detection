@@ -36,19 +36,10 @@ env/
 # Datasets & cached extracted features
 data/
 
-# Large model weights & trained artifacts (keep haarcascade_frontalface_default.xml)
-models/*.dat
-models/*.keras
-models/*.h5
-models/*.npz
-
-# Optional: uncomment below if you do not want to push personal/academic reports
-# docs/
-
 # Editor files
 .vscode/
 .idea/
 
 # DDS browser runtime and local assets
 node_modules/
-web/vendor/
+frontend/vendor/

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Monitor, measure } from "../web/monitor.mjs";
+import { Monitor, measure } from "../frontend/monitor.mjs";
 
 const open = { left: 0.32, right: 0.3, mouth: 0.08 };
 const shut = { ...open, left: 0, right: 0 };

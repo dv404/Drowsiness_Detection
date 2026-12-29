@@ -15,10 +15,10 @@ jobs:
       - run: npm test
       - run: npm run setup
       - run: |
-          node --check web/app.mjs
-          node --check web/worker.js
-          node --check scripts/serve.mjs
-          node scripts/serve.mjs &
+          node --check frontend/app.mjs
+          node --check frontend/worker.js
+          node --check backend/server.mjs
+          node backend/server.mjs &
           pid=$!
           trap 'kill "$pid"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/ | grep 'Drowsiness Detection System'
