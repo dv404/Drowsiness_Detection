@@ -50,6 +50,8 @@ The final report shows **one model warning, one long closure, one mouth event an
 3. Allow about three seconds for calibration and three more for the first model score. Watch the live charts. Select **Sound on** to mute the alarm while keeping visual warnings and event logging active.
 4. Select **End session** to stop the camera and review the report. Hiding the tab also stops capture.
 
+**Tracking delayed** means fresh tracking results are not arriving in time. Close other resource-intensive apps and retry. DDS discards late measurements rather than treating an old frame as a current observation. **Tracking lost** can indicate a missing or unusable face.
+
 > [!IMPORTANT]
 > DDS is a stationary research prototype. It measures visible behavior and cannot establish whether someone is alert or safe to drive. Glare, occlusion, poor lighting, and low frame rates can cause missed events or false warnings.
 

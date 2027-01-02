@@ -11,6 +11,7 @@ const specs = [
   ["mouth", "Mouth opening", "mouth", "#8450e6"],
   ["share", "Eyes closed", "timer", "#009e93"],
 ];
+const LIVE_TIMEOUT = 450;
 const format = (n) => String(n).padStart(2, "0");
 function clock(ms) {
   const sec = Math.floor(ms / 1000);
@@ -260,7 +261,8 @@ function render(run, message) {
   const m = run?.monitor;
   const state = m?.state || "Standby";
   $("#clock").textContent = clock(m?.time || 0);
-  $("#status").textContent = (run?.demo ? "Demo · " : "") + state;
+  const delayed = state === "Tracking lost" && run?.trackingDelayed;
+  $("#status").textContent = (run?.demo ? "Demo · " : "") + (delayed ? "Tracking delayed" : state);
   $("#status").dataset.mode = !run ? "" : m.alarmed || m.high ? "alert" : state === "Monitoring" ? "ok" : "wait";
   let tip = message || "Start your camera or try the demo";
   if (run) {
@@ -268,7 +270,7 @@ function render(run, message) {
       ? "Prolonged eye closure detected"
       : m.high ? "Possible drowsiness · Take a break"
       : state === "Tracking lost"
-        ? "Center one face in the frame"
+        ? delayed ? "Waiting for fresh camera tracking · Try closing other apps" : "Center one face in the frame"
         : !m.baseline
           ? "Look ahead with eyes open · " + Math.floor(100 * (m.progress || 0)) + "%"
           : m.opened
@@ -427,7 +429,12 @@ function start(demo) {
         run.start = performance.now();
         run.timer = setInterval(async () => {
           const t = Math.floor(performance.now() - run.start);
-          if (t - run.monitor.time > 450) tick(run, t, null);
+          if (t - run.monitor.time > LIVE_TIMEOUT) {
+            // A stalled worker is different from a fresh frame with no usable face.
+            if (run.pending) run.trackingDelayed = true;
+            run.faces = null;
+            tick(run, t, null);
+          }
           if (run.pending || video.readyState < 2 || run.lastFrame === video.currentTime) return;
           run.lastFrame = video.currentTime;
           run.pending = true;
@@ -447,6 +454,16 @@ function start(demo) {
       }
     } else {
       run.pending = false;
+      const t = Math.floor(performance.now() - run.start);
+      // Never turn a late reply into an apparently current reading, even if
+      // it arrived between watchdog ticks.
+      if (data.time < run.monitor.time || t - data.time > LIVE_TIMEOUT) {
+        run.trackingDelayed = true;
+        run.faces = null;
+        tick(run, t, null);
+        return;
+      }
+      run.trackingDelayed = false;
       run.faces = data.faces;
       tick(run, data.time, measure(data.faces, video.videoWidth, video.videoHeight));
     }
