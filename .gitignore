@@ -43,3 +43,6 @@ data/
 # DDS browser runtime and local assets
 node_modules/
 frontend/vendor/
+
+# Personal DDS walkthrough and local figures
+/private-guide/
